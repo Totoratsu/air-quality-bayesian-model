@@ -1,0 +1,85 @@
+{
+    "@type": "dcat:Dataset",
+    "title": "Mediciones estaciones calidad del aire",
+    "identifier": "a78f43fe-6711-4f41-bbbc-521fb8646bde",
+    "description": "Informaci\u00f3n de contaminantes obtenida por la red de monitoreo de calidad del aire, discriminada por cada contaminante",
+    "accessLevel": "public",
+    "accrualPeriodicity": "R\/P10Y",
+    "issued": "2018-08-01T00:00:00+00:00",
+    "modified": "2018-08-01T00:00:00+00:00",
+    "publisher": {
+        "@type": "org:Organization",
+        "name": "SIATA"
+    },
+    "contactPoint": {
+        "fn": "Contacto SIATA",
+        "hasEmail": "contacto@siata.gov.co"
+    },
+    "theme": [
+        "Medio Ambiente"
+    ],
+    "keyword": [
+        "Aire",
+        "SIATA",
+        "Contaminantes",
+        "Calidad del Aire"
+    ],
+    "distribution": [
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_co.json",
+            "description": "Datos del contaminante Mon\u00f3xido de Carbono reportados en \u03bcg\/m3",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_co.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_no.json",
+            "description": "Datos del contaminante Mon\u00f3xido de Nitr\u00f3geno reportados en \u03bcg\/m3",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_no.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_so2.json",
+            "description": "Datos del contaminante Di\u00f3xido de Azufre reportados en \u03bcg\/m3",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_so2.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_no2.json",
+            "description": "Datos del contaminante Di\u00f3xido de Nitr\u00f3geno reportados en \u03bcg\/m3",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_no2.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_ozono.json",
+            "description": "Datos del contaminante Ozono reportados en \u03bcg\/m3",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_ozono.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_pm1.json",
+            "description": "Datos del contaminante Material Particulado inferior a 1 micra reportados en...",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_pm1.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_pm10.json",
+            "description": "Datos del contaminante Material Particulado inferior a 10 micras reportados...",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_pm10.json"
+        },
+        {
+            "@type": "dcat:Distribution",
+            "title": "Datos_SIATA_Aire_pm25.json",
+            "description": "Datos del contaminante Material Particulado inferior a 2.5 micras reportados...",
+            "format": "json",
+            "downloadURL": "https:\/\/datosabiertos.metropol.gov.co\/sites\/default\/files\/uploaded_resources\/Datos_SIATA_Aire_pm25.json"
+        }
+    ]
+}

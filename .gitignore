@@ -1,0 +1,6 @@
+*.csv
+*.in
+
+data/results
+
+*.rds

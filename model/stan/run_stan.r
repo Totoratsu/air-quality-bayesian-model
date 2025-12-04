@@ -1,0 +1,180 @@
+library(rstan)
+library(tidyverse)
+library(rstudioapi)
+library(bayesplot)
+library(ggplot2)
+
+# --- CONFIGURACIÓN INICIAL ---
+script_dir <- dirname(rstudioapi::getActiveDocumentContext()$path)
+# Creamos la carpeta de resultados si no existe
+output_dir <- file.path(script_dir, "resultados")
+if (!dir.exists(output_dir)) {
+  dir.create(output_dir)
+  message(paste("Carpeta creada:", output_dir))
+}
+
+options(mc.cores = parallel::detectCores())
+rstan_options(auto_write = TRUE)
+
+resultados_stan <- list()
+
+# ==============================================================================
+# BUCLE PRINCIPAL (ITERANDO LOS 12 MESES)
+# ==============================================================================
+for (m in 1:12) { # <--- AHORA ITERA DEL 1 AL 12
+  
+  # --- 1. CARGA DE DATOS ---
+  archivo <- paste0("mes-", m, ".csv")
+  path <- file.path(script_dir, "..", "..", "data", "transform", archivo)
+  
+  if (!file.exists(path)) {
+    message(paste("Archivo no encontrado, saltando mes:", m))
+    next
+  }
+
+  df_mes <- read.csv(path)
+  if (nrow(df_mes) < 5) {
+    message(paste("⚠️ [Mes", m, "] Datos insuficientes (Filas:", nrow(df_mes), "). Saltando..."))
+    next # Esto fuerza al bucle a ir a la siguiente iteración (m+1) inmediatamente
+  }
+
+  message(paste(">>> PROCESANDO MES:", m, "Con", nrow(df_mes), "filas."))
+  
+  # --- 2. PREPARACIÓN PARA STAN ---
+  
+  # Estaciones e Índices
+  estaciones_factor <- as.factor(df_mes$estacion)
+  estacion_ids_numericos <- as.numeric(estaciones_factor)
+  dia_ids_numericos <- df_mes$fecha 
+  
+  # Matriz de Predictores
+  cols_predictores <- c("precipitacion", "temperatura", "presion")
+  matriz_X <- as.matrix(df_mes[, cols_predictores])
+
+  data_list <- list(
+    N = nrow(df_mes),
+    K = length(unique(estacion_ids_numericos)),
+    D = max(dia_ids_numericos), 
+    P = length(cols_predictores),
+    
+    estacion_id = estacion_ids_numericos,
+    dia_id = dia_ids_numericos,
+    X = matriz_X,
+    
+    # Log-Transformación (log(y+1))
+    log_pm10 = log(df_mes$pm10 + 1)
+  )
+
+  # --- 3. EJECUCIÓN DEL MODELO ---
+  fit <- stan(
+    file = file.path(script_dir, "model.stan"),
+    data = data_list,
+    chains = 4,
+    cores = 4,
+    iter = 4000,          
+    warmup = 2000,        
+    refresh = 1000,       # Menos ruido en consola
+    control = list(
+      adapt_delta = 0.95, 
+      max_treedepth = 15
+    )
+  )
+
+  # Guardamos el objeto fit en la lista (Cuidado con la RAM si son muy grandes)
+  resultados_stan[[m]] <- fit
+  
+  # ============================================================================
+  # 4. POST-PROCESAMIENTO (CALCULAR PREDICCIONES Y GRAFICAR)
+  # ============================================================================
+  
+  # A. Extracción de muestras
+  muestras <- rstan::extract(fit)
+  
+  # B. Recuperar parámetros
+  alpha <- muestras$alpha
+  beta  <- muestras$beta
+  z_est <- muestras$z_estacion
+  u_dia <- muestras$u_dia
+  sigma_e <- muestras$sigma_e
+  
+  # C. Calcular la Media en Escala Log (mu_log)
+  # ---------------------------------------------------------
+  # Parte Fija:
+  mu_fijo <- as.numeric(alpha) + (beta %*% t(matriz_X))
+  
+  # Parte Aleatoria:
+  idx_est <- estacion_ids_numericos
+  idx_dia <- dia_ids_numericos
+  mu_random <- z_est[, idx_est] + u_dia[, idx_dia]
+  
+  mu_log <- mu_fijo + mu_random
+  
+  # D. Generar Distribución Predictiva y Transformar a Escala Real
+  # ---------------------------------------------------------
+  n_sims <- nrow(mu_log)
+  n_obs  <- ncol(mu_log)
+  y_rep_pm10 <- matrix(NA, nrow = n_sims, ncol = n_obs)
+  
+  # Simulamos ruido log-normal y revertimos transformación
+  # Modelo: log(y+1) -> Inversa: exp(x) - 1
+  for(i in 1:n_sims) {
+    y_sim_log <- rnorm(n = n_obs, mean = mu_log[i, ], sd = sigma_e[i])
+    y_rep_pm10[i, ] <- exp(y_sim_log) - 1
+  }
+  
+  # Limpieza: Ceros negativos físicos
+  y_rep_pm10[y_rep_pm10 < 0] <- 0
+  
+  # ============================================================================
+  # 5. GUARDAR RESULTADOS (CSV)
+  # ============================================================================
+  
+  # Calcular estadísticas resumen
+  pm10_media <- colMeans(y_rep_pm10)
+  pm10_low   <- apply(y_rep_pm10, 2, quantile, probs = 0.025)
+  pm10_high  <- apply(y_rep_pm10, 2, quantile, probs = 0.975)
+  
+  # Crear dataframe final
+  df_exportar <- df_mes %>%
+    mutate(
+      pred_pm10_media = pm10_media,
+      pred_pm10_min   = pm10_low,
+      pred_pm10_max   = pm10_high,
+      residual        = pm10 - pm10_media
+    )
+  
+  # Guardar CSV en carpeta 'resultados'
+  nombre_csv <- paste0("resultados_mes_", m, ".csv")
+  write.csv(df_exportar, file = file.path(output_dir, nombre_csv), row.names = FALSE)
+  
+  # ============================================================================
+  # 6. GUARDAR GRÁFICA (PNG)
+  # ============================================================================
+  
+  # Generar gráfica
+  mi_grafica <- ppc_dens_overlay(df_mes$pm10, y_rep_pm10[1:100, ]) + 
+    labs(title = paste("Ajuste del Modelo - Mes", m),
+         subtitle = paste("N =", nrow(df_mes), "| Negro: Real | Azul: Predicción"),
+         x = "Concentración PM10 (µg/m³)", 
+         y = "Densidad") +
+    theme_minimal() +
+    xlim(0, quantile(df_mes$pm10, 0.99)) # Cortar colas extremas para ver mejor
+  
+  # Guardar PNG en carpeta 'resultados'
+  nombre_plot <- paste0("grafica_mes_", m, ".png")
+  ggsave(
+    filename = file.path(output_dir, nombre_plot), 
+    plot = mi_grafica, 
+    width = 10, 
+    height = 6, 
+    dpi = 300,
+    bg = "white" # Evita fondos transparentes
+  )
+  
+  # Limpiar memoria (Opcional: Si te quedas sin RAM, descomenta la siguiente línea)
+  # rm(y_rep_pm10, mu_log, mu_random, mu_fijo); gc()
+  
+  message(paste("--- Mes", m, "completado y guardado. ---"))
+}
+
+message("¡Proceso de 12 meses finalizado con éxito!")

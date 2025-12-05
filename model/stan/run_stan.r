@@ -211,6 +211,96 @@ for (m in 1:12) { # <--- AHORA ITERA DEL 1 AL 12
   # rm(y_rep_pm10, mu_log, mu_random, mu_fijo); gc()
   
   message(paste("--- Mes", m, "completado y guardado. ---"))
+
+  # ============================================================================
+  # 3.1 GUARDAR DIAGNÓSTICOS (Rhat y n_eff)
+  # ============================================================================
+  message("Extracting convergence diagnostics (Rhat, n_eff)...")
+  
+  # Extraemos el resumen estadístico que genera Stan
+  # summary(fit)$summary devuelve una matriz con mean, se_mean, sd, ..., n_eff, Rhat
+  resumen_stan <- summary(fit)$summary
+  
+  # Lo convertimos a Dataframe para poder guardarlo
+  df_diagnostico <- as.data.frame(resumen_stan)
+  
+  # Los nombres de los parámetros (beta[1], sigma_e, etc.) están en los rownames,
+  # los pasamos a una columna propia para que salgan en el CSV
+  df_diagnostico$parametro <- rownames(resumen_stan)
+  
+  # Reordenamos y seleccionamos lo importante (ponemos Parametro primero)
+  # Agregué 'mean' y 'sd' porque ayudan a dar contexto, pero puedes quitarlos si solo quieres Rhat/n_eff
+  df_diagnostico <- df_diagnostico %>%
+    select(parametro, n_eff, Rhat, mean, sd, everything())
+  
+  # Guardamos el archivo
+  nombre_csv_diag <- paste0("diagnostico_stan_mes_", m, ".csv")
+  write.csv(df_diagnostico, file = file.path(output_dir, nombre_csv_diag), row.names = FALSE)
+  
+  message(paste("Diagnósticos guardados en:", nombre_csv_diag))
+
+  # ============================================================================
+  # 3.2 GUARDAR TRACEPLOTS (CONVERGENCIA DE BETAS)
+  # ============================================================================
+# ============================================================================
+  # 3.2 GUARDAR TRACEPLOTS CON RHAT Y NEFF EN EL TÍTULO
+  # ============================================================================
+  message("Generando Traceplots informativos...")
+
+  # 1. Extraemos solo las cadenas de los betas en un array
+  # Esto nos da un objeto de dimensión: [iteraciones, cadenas, parametros]
+  array_betas <- as.array(fit, pars = "beta")
+  
+  # 2. Creamos los nuevos nombres personalizados
+  nuevos_nombres <- character(length(cols_predictores))
+  
+  for(i in 1:length(cols_predictores)) {
+    # Nombre de la variable (ej: "precipitacion")
+    nombre_var <- cols_predictores[i]
+    
+    # Buscamos sus estadísticos en el resumen que calculamos en el paso 3.1
+    # El nombre en stan es "beta[1]", "beta[2]", etc.
+    nombre_param_stan <- paste0("beta[", i, "]")
+    
+    rhat_val <- round(resumen_stan[nombre_param_stan, "Rhat"], 3)
+    neff_val <- round(resumen_stan[nombre_param_stan, "n_eff"], 0)
+    
+    # Creamos la etiqueta formateada
+    # Usamos \n para que quede en dos líneas y no se corte
+    nuevos_nombres[i] <- paste0(nombre_var, "\nRhat: ", rhat_val, " | Neff: ", neff_val)
+  }
+  
+  # 3. Asignamos estos nuevos nombres al array
+  # bayesplot usará estos nombres para los títulos de las cajitas
+  dimnames(array_betas)$parameters <- nuevos_nombres
+  
+  # 4. Graficamos pasando el array renombrado
+  grafica_trace <- mcmc_trace(array_betas) +
+    labs(
+      title = paste("Convergencia de Betas - Mes", m),
+      subtitle = "Diagnósticos de convergencia incorporados",
+      x = "Iteración",
+      y = "Valor"
+    ) +
+    theme_minimal() +
+    theme(
+      legend.position = "top",
+      strip.text = element_text(face = "bold", size = 10) # Hace el título de cada beta más legible
+    )
+
+  # 5. Guardar (Formato panorámico)
+  nombre_trace <- paste0("traceplot_betas_mes_", m, ".png")
+  
+  ggsave(
+    filename = file.path(output_dir, nombre_trace), 
+    plot = grafica_trace, 
+    width = 12, 
+    height = 4, 
+    dpi = 300, 
+    bg = "white"
+  )
+  
+  message(paste("Traceplot guardado con etiquetas en:", nombre_trace))
 }
 
 message("¡Proceso de 12 meses finalizado con éxito!")

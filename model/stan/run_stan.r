@@ -6,15 +6,19 @@ library(ggplot2)
 
 # --- CONFIGURACIÓN INICIAL ---
 script_dir <- dirname(rstudioapi::getActiveDocumentContext()$path)
-# Creamos la carpeta de resultados si no existe
-output_dir <- file.path(script_dir, "resultados")
+
+output_dir <- file.path(script_dir, "..", "..", "data", "results", "bogota")
 if (!dir.exists(output_dir)) {
   dir.create(output_dir)
-  message(paste("Carpeta creada:", output_dir))
 }
 
 options(mc.cores = parallel::detectCores())
 rstan_options(auto_write = TRUE)
+
+get_mode <- function(v) {
+  d <- density(v)
+  d$x[which.max(d$y)]
+}
 
 resultados_stan <- list()
 
@@ -25,8 +29,8 @@ for (m in 1:12) { # <--- AHORA ITERA DEL 1 AL 12
   
   # --- 1. CARGA DE DATOS ---
   archivo <- paste0("mes-", m, ".csv")
-  path <- file.path(script_dir, "..", "..", "data", "transform", archivo)
-  
+  path <- file.path(script_dir, "..", "..", "data", "transform", "bogota", archivo)
+
   if (!file.exists(path)) {
     message(paste("Archivo no encontrado, saltando mes:", m))
     next
@@ -129,21 +133,34 @@ for (m in 1:12) { # <--- AHORA ITERA DEL 1 AL 12
   # 5. GUARDAR RESULTADOS (CSV)
   # ============================================================================
   
-  # Calcular estadísticas resumen
+  # --- CÁLCULOS ESTADÍSTICOS ---
+  message("Calculando estadísticos (Media, Mediana, Moda)...")
+  
+  # 1. Media
   pm10_media <- colMeans(y_rep_pm10)
+  
+  # 2. Mediana (Apply sobre las columnas usando la función median)
+  pm10_mediana <- apply(y_rep_pm10, 2, median)
+  
+  # 3. Moda (Usando la función auxiliar que definiste arriba)
+  # NOTA: Esto puede tardar unos segundos extra por la complejidad matemática
+  pm10_moda <- apply(y_rep_pm10, 2, get_mode)
+  
+  # Intervalos de credibilidad
   pm10_low   <- apply(y_rep_pm10, 2, quantile, probs = 0.025)
   pm10_high  <- apply(y_rep_pm10, 2, quantile, probs = 0.975)
   
-  # Crear dataframe final
+  # Crear dataframe final para exportar
   df_exportar <- df_mes %>%
     mutate(
-      pred_pm10_media = pm10_media,
-      pred_pm10_min   = pm10_low,
-      pred_pm10_max   = pm10_high,
-      residual        = pm10 - pm10_media
+      pred_media   = pm10_media,
+      pred_mediana = pm10_mediana, # Nueva columna
+      pred_moda    = pm10_moda,    # Nueva columna
+      pred_min     = pm10_low,
+      pred_max     = pm10_high,
+      residual     = pm10 - pm10_media
     )
   
-  # Guardar CSV en carpeta 'resultados'
   nombre_csv <- paste0("resultados_mes_", m, ".csv")
   write.csv(df_exportar, file = file.path(output_dir, nombre_csv), row.names = FALSE)
   
@@ -151,24 +168,43 @@ for (m in 1:12) { # <--- AHORA ITERA DEL 1 AL 12
   # 6. GUARDAR GRÁFICA (PNG)
   # ============================================================================
   
+  # Preparamos un dataframe pequeño para ggplot con los 3 estimadores
+  df_estimators <- data.frame(
+    Media = pm10_media,
+    Mediana = pm10_mediana,
+    Moda = pm10_moda
+  )
+
   # Generar gráfica
   mi_grafica <- ppc_dens_overlay(df_mes$pm10, y_rep_pm10[1:100, ]) + 
+    
+    # --- AGREGAMOS LAS 3 LÍNEAS DE TENDENCIA ---
+    # 1. Media (Rojo, Punteada)
+    geom_density(data = df_estimators, aes(x = Media), 
+                 color = "red", size = 1, linetype = "dashed") +
+    
+    # 2. Mediana (Verde, Sólida) - Suele ser el mejor estimador para PM10
+    geom_density(data = df_estimators, aes(x = Mediana), 
+                 color = "green4", size = 1) +
+    
+    # 3. Moda (Morado, Punteada fina) - El pico de probabilidad
+    geom_density(data = df_estimators, aes(x = Moda), 
+                 color = "purple", size = 1, linetype = "dotted") +
+    
+    # -------------------------------------------
+
     labs(title = paste("Ajuste del Modelo - Mes", m),
-         subtitle = paste("N =", nrow(df_mes), "| Negro: Real | Azul: Predicción"),
+         subtitle = "Negro: Real | Rojo: Media | Verde: Mediana | Morado: Moda",
          x = "Concentración PM10 (µg/m³)", 
          y = "Densidad") +
     theme_minimal() +
-    xlim(0, quantile(df_mes$pm10, 0.99)) # Cortar colas extremas para ver mejor
+    xlim(0, quantile(df_mes$pm10, 0.99))
   
-  # Guardar PNG en carpeta 'resultados'
   nombre_plot <- paste0("grafica_mes_", m, ".png")
   ggsave(
     filename = file.path(output_dir, nombre_plot), 
     plot = mi_grafica, 
-    width = 10, 
-    height = 6, 
-    dpi = 300,
-    bg = "white" # Evita fondos transparentes
+    width = 10, height = 6, dpi = 300, bg = "white"
   )
   
   # Limpiar memoria (Opcional: Si te quedas sin RAM, descomenta la siguiente línea)

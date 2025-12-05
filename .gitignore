@@ -2,5 +2,7 @@
 *.in
 
 data/results
+data/transform
+data/raw
 
 *.rds
